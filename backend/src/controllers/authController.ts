@@ -1,3 +1,4 @@
+
 import { Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
 import nodemailer from 'nodemailer';
@@ -14,7 +15,10 @@ const transporter = nodemailer.createTransport({
   },
 });
 
-async function sendWelcomeEmail(toEmail: string, name: string): Promise<void> {
+async function sendWelcomeEmail(
+  toEmail: string,
+  name: string
+): Promise<void> {
   try {
     await transporter.sendMail({
       from: `"Planify" <${process.env.EMAIL_USER}>`,
@@ -31,6 +35,7 @@ async function sendWelcomeEmail(toEmail: string, name: string): Promise<void> {
         </div>
       `,
     });
+
     console.log(`Welcome email sent to ${toEmail}`);
   } catch (err) {
     console.error('Failed to send welcome email:', err);
@@ -38,32 +43,53 @@ async function sendWelcomeEmail(toEmail: string, name: string): Promise<void> {
 }
 
 export const authController = {
+
+  // SIGNUP
   signup(req: Request, res: Response): void {
     (async () => {
       try {
         const { name, email, password } = req.body;
 
         if (!name || !email || !password) {
-          res.status(400).json({ error: 'Name, email, and password are required.' });
-          return;
-        }
-        if (password.length < 6) {
-          res.status(400).json({ error: 'Password must be at least 6 characters.' });
-          return;
-        }
-        if (await UserModel.findByEmail(email)) {
-          res.status(409).json({ error: 'Email is already registered.' });
+          res.status(400).json({
+            error: 'Name, email, and password are required.'
+          });
           return;
         }
 
-        const otp = Math.floor(100000 + Math.random() * 900000).toString();
-        const expiresAt = new Date(Date.now() + 5 * 60 * 1000).toISOString();
+        if (password.length < 6) {
+          res.status(400).json({
+            error: 'Password must be at least 6 characters.'
+          });
+          return;
+        }
+
+        if (await UserModel.findByEmail(email)) {
+          res.status(409).json({
+            error: 'Email is already registered.'
+          });
+          return;
+        }
+
+        const otp = Math.floor(
+          100000 + Math.random() * 900000
+        ).toString();
+
+        const expiresAt = new Date(
+          Date.now() + 5 * 60 * 1000
+        ).toISOString();
+
         const hashedPwd = bcrypt.hashSync(password, 10);
 
-        await db.query('UPDATE signup_otps SET used = TRUE WHERE email = $1 AND used = FALSE', [email]);
-        
         await db.query(
-          'INSERT INTO signup_otps (name, email, password_hash, otp, expires_at) VALUES ($1, $2, $3, $4, $5)',
+          'UPDATE signup_otps SET used = TRUE WHERE email = $1 AND used = FALSE',
+          [email]
+        );
+
+        await db.query(
+          `INSERT INTO signup_otps
+          (name, email, password_hash, otp, expires_at)
+          VALUES ($1, $2, $3, $4, $5)`,
           [name, email, hashedPwd, otp, expiresAt]
         );
 
@@ -72,41 +98,53 @@ export const authController = {
           to: email,
           subject: 'Planify – Verify your email',
           html: `
-          <div style="font-family: Arial, sans-serif; max-width: 500px; margin: auto; padding: 2rem; border: 1px solid #e5e7eb; border-radius: 12px;">
-            <h1 style="color: #4f46e5; text-align: center; letter-spacing: 2px;">PLANIFY</h1>
-            <p>Hi <strong>${name}</strong>,</p>
-            <p>Welcome to Planify! Use the OTP below to verify your email address and complete your registration:</p>
-            <div style="text-align: center; margin: 1.5rem 0;">
-              <span style="display: inline-block; font-size: 2rem; font-weight: 700; letter-spacing: 8px; color: #4f46e5; background: #eef2ff; padding: 0.75rem 1.5rem; border-radius: 8px;">${otp}</span>
+            <div style="font-family: Arial, sans-serif; max-width: 500px; margin: auto; padding: 2rem;">
+              <h1 style="color: #4f46e5; text-align: center;">PLANIFY</h1>
+              <p>Hi <strong>${name}</strong>,</p>
+              <p>Use the OTP below to verify your email address:</p>
+              <h2 style="text-align: center; letter-spacing: 8px;">${otp}</h2>
+              <p>This code expires in 5 minutes.</p>
+              <p>– The Planify Team</p>
             </div>
-            <p style="color: #6b7280; font-size: 0.85rem;">This code expires in <strong>5 minutes</strong>. If you didn't sign up for Planify, ignore this email.</p>
-            <br/>
-            <p style="color: #6b7280; font-size: 0.85rem;">– The Planify Team</p>
-          </div>
           `,
-        }).catch(err => console.error('Failed to send signup OTP email:', err));
+        }).catch(err =>
+          console.error('Failed to send signup OTP email:', err)
+        );
 
-        res.json({ message: 'OTP sent to email', pending: true });
+        res.json({
+          message: 'OTP sent to email',
+          pending: true
+        });
+
       } catch (err) {
         console.error(err);
-        res.status(500).json({ error: 'Server error during signup.' });
+        res.status(500).json({
+          error: 'Server error during signup.'
+        });
       }
     })();
   },
 
+  // VERIFY SIGNUP
   verifySignup(req: Request, res: Response): void {
     (async () => {
       try {
         const { email, otp } = req.body;
+
         if (!email || !otp) {
-          res.status(400).json({ error: 'Email and OTP are required.' });
+          res.status(400).json({
+            error: 'Email and OTP are required.'
+          });
           return;
         }
 
         const recRes = await db.query(
-          'SELECT * FROM signup_otps WHERE email = $1 AND otp = $2 AND used = FALSE ORDER BY created_at DESC LIMIT 1',
-          [email, otp],
+          `SELECT * FROM signup_otps
+           WHERE email = $1 AND otp = $2 AND used = FALSE
+           ORDER BY created_at DESC LIMIT 1`,
+          [email, otp]
         );
+
         const record = recRes.rows[0] as any;
 
         if (!record) {
@@ -115,201 +153,347 @@ export const authController = {
         }
 
         if (new Date(record.expires_at) < new Date()) {
-          await db.query('UPDATE signup_otps SET used = TRUE WHERE id = $1', [record.id]);
-          res.status(400).json({ error: 'OTP has expired. Please sign up again.' });
+          await db.query(
+            'UPDATE signup_otps SET used = TRUE WHERE id = $1',
+            [record.id]
+          );
+
+          res.status(400).json({
+            error: 'OTP has expired. Please sign up again.'
+          });
           return;
         }
 
         if (await UserModel.findByEmail(email)) {
-          res.status(409).json({ error: 'Email is already registered.' });
+          res.status(409).json({
+            error: 'Email is already registered.'
+          });
           return;
         }
 
-        await db.query('UPDATE signup_otps SET used = TRUE WHERE id = $1', [record.id]);
+        await db.query(
+          'UPDATE signup_otps SET used = TRUE WHERE id = $1',
+          [record.id]
+        );
 
         const userRes = await db.query(
-          'INSERT INTO users (name, email, password) VALUES ($1, $2, $3) RETURNING *',
-          [record.name, record.email, record.password_hash],
+          `INSERT INTO users (name, email, password)
+           VALUES ($1, $2, $3) RETURNING *`,
+          [record.name, record.email, record.password_hash]
         );
+
         const user = userRes.rows[0];
 
-        const token = jwt.sign({ userId: user.id }, JWT_SECRET, { expiresIn: '7d' });
+        const token = jwt.sign(
+          { userId: user.id },
+          JWT_SECRET,
+          { expiresIn: '7d' }
+        );
 
         if (email.endsWith('@gmail.com')) {
           sendWelcomeEmail(email, user.name);
         }
 
         res.status(201).json({
-          user: { id: user.id, name: user.name, email: user.email },
-          token,
+          user: {
+            id: user.id,
+            name: user.name,
+            email: user.email
+          },
+          token
         });
+
       } catch (err) {
         console.error(err);
-        res.status(500).json({ error: 'Server error verifying signup.' });
+        res.status(500).json({
+          error: 'Server error verifying signup.'
+        });
       }
     })();
   },
 
+  // LOGIN
   login(req: Request, res: Response): void {
     (async () => {
       try {
         const { email, password } = req.body;
 
         if (!email || !password) {
-          res.status(400).json({ error: 'Email and password are required.' });
+          res.status(400).json({
+            error: 'Email and password are required.'
+          });
           return;
         }
 
         const user = await UserModel.findByEmail(email);
-        if (!user || !UserModel.verifyPassword(password, user.password)) {
-          res.status(401).json({ error: 'Invalid email or password.' });
+
+        if (
+          !user ||
+          !UserModel.verifyPassword(password, user.password)
+        ) {
+          res.status(401).json({
+            error: 'Invalid email or password.'
+          });
           return;
         }
 
-        const token = jwt.sign({ userId: user.id }, JWT_SECRET, { expiresIn: '7d' });
+        const token = jwt.sign(
+          { userId: user.id },
+          JWT_SECRET,
+          { expiresIn: '7d' }
+        );
+
         res.json({
-          user: { id: user.id, name: user.name, email: user.email },
-          token,
+          user: {
+            id: user.id,
+            name: user.name,
+            email: user.email
+          },
+          token
         });
+
       } catch (err) {
         console.error(err);
-        res.status(500).json({ error: 'Server error during login.' });
+        res.status(500).json({
+          error: 'Server error during login.'
+        });
       }
     })();
   },
 
+  // CURRENT USER
   me(req: AuthRequest, res: Response): void {
     (async () => {
       try {
         const user = await UserModel.findById(req.userId!);
+
         if (!user) {
-          res.status(404).json({ error: 'User not found.' });
+          res.status(404).json({
+            error: 'User not found.'
+          });
           return;
         }
-        res.json({ id: user.id, name: user.name, email: user.email });
+
+        res.json({
+          id: user.id,
+          name: user.name,
+          email: user.email
+        });
+
       } catch (err) {
         console.error(err);
-        res.status(500).json({ error: 'Server error.' });
+        res.status(500).json({
+          error: 'Server error.'
+        });
       }
     })();
   },
 
+  // FORGOT PASSWORD
   forgotPassword(req: Request, res: Response): void {
     (async () => {
       try {
         const { email } = req.body;
+
         if (!email) {
-          res.status(400).json({ error: 'Email is required.' });
+          res.status(400).json({
+            error: 'Email is required.'
+          });
           return;
         }
 
         const user = await UserModel.findByEmail(email);
+
         if (!user) {
-          res.status(404).json({ error: 'No account found with this email.' });
+          res.status(404).json({
+            error: 'No account found with this email.'
+          });
           return;
         }
 
-        // Generate 6-digit OTP
-        const otp = Math.floor(100000 + Math.random() * 900000).toString();
+        const otp = Math.floor(
+          100000 + Math.random() * 900000
+        ).toString();
 
-        // Expire in 5 minutes
-        const expiresAt = new Date(Date.now() + 5 * 60 * 1000).toISOString();
+        const expiresAt = new Date(
+          Date.now() + 5 * 60 * 1000
+        ).toISOString();
 
-        // Invalidate any previous OTPs for this email
-        await db.query('UPDATE password_resets SET used = TRUE WHERE email = $1 AND used = FALSE', [email]);
+        await db.query(
+          `UPDATE password_resets
+           SET used = TRUE
+           WHERE email = $1 AND used = FALSE`,
+          [email]
+        );
 
-        // Store OTP
-        await db.query('INSERT INTO password_resets (email, otp, expires_at) VALUES ($1, $2, $3)', [email, otp, expiresAt]);
+        await db.query(
+          `INSERT INTO password_resets
+           (email, otp, expires_at)
+           VALUES ($1, $2, $3)`,
+          [email, otp, expiresAt]
+        );
 
-        // Send OTP email
         transporter.sendMail({
           from: `"Planify" <${process.env.EMAIL_USER}>`,
           to: email,
           subject: 'Planify – Password Reset OTP',
           html: `
-          <div style="font-family: Arial, sans-serif; max-width: 500px; margin: auto; padding: 2rem; border: 1px solid #e5e7eb; border-radius: 12px;">
-            <h1 style="color: #4f46e5; text-align: center; letter-spacing: 2px;">PLANIFY</h1>
-            <p>Hi <strong>${user.name}</strong>,</p>
-            <p>You requested a password reset. Use the OTP below to verify your identity:</p>
-            <div style="text-align: center; margin: 1.5rem 0;">
-              <span style="display: inline-block; font-size: 2rem; font-weight: 700; letter-spacing: 8px; color: #4f46e5; background: #eef2ff; padding: 0.75rem 1.5rem; border-radius: 8px;">${otp}</span>
+            <div style="font-family: Arial, sans-serif; max-width: 500px; margin: auto; padding: 2rem;">
+              <h1 style="color: #4f46e5; text-align: center;">PLANIFY</h1>
+              <p>Hi <strong>${user.name}</strong>,</p>
+              <p>You requested a password reset.</p>
+              <h2 style="text-align: center; letter-spacing: 8px;">${otp}</h2>
+              <p>This code expires in 5 minutes.</p>
+              <p>– The Planify Team</p>
             </div>
-            <p style="color: #6b7280; font-size: 0.85rem;">This code expires in <strong>5 minutes</strong>. If you didn't request this, ignore this email.</p>
-            <br/>
-            <p style="color: #6b7280; font-size: 0.85rem;">– The Planify Team</p>
-          </div>
-        `,
-        }).catch((err) => console.error('Failed to send OTP email:', err));
+          `,
+        }).catch(err =>
+          console.error('Failed to send OTP email:', err)
+        );
 
-        res.json({ message: 'OTP sent to your email.' });
+        res.json({
+          message: 'OTP sent to your email.'
+        });
+
       } catch (err) {
         console.error(err);
-        res.status(500).json({ error: 'Server error sending OTP.' });
+        res.status(500).json({
+          error: 'Server error sending OTP.'
+        });
       }
     })();
   },
 
+  // VERIFY PASSWORD RESET OTP
   verifyOtp(req: Request, res: Response): void {
     (async () => {
       try {
         const { email, otp } = req.body;
+
         if (!email || !otp) {
-          res.status(400).json({ error: 'Email and OTP are required.' });
+          res.status(400).json({
+            error: 'Email and OTP are required.'
+          });
           return;
         }
 
         const recRes = await db.query(
-          'SELECT * FROM password_resets WHERE email = $1 AND otp = $2 AND used = FALSE ORDER BY created_at DESC LIMIT 1',
-          [email, otp],
+          `SELECT * FROM password_resets
+           WHERE email = $1 AND otp = $2 AND used = FALSE
+           ORDER BY created_at DESC LIMIT 1`,
+          [email, otp]
         );
+
         const record = recRes.rows[0] as any;
 
         if (!record) {
-          res.status(400).json({ error: 'Invalid OTP.' });
+          res.status(400).json({
+            error: 'Invalid OTP.'
+          });
           return;
         }
 
         if (new Date(record.expires_at) < new Date()) {
-          await db.query('UPDATE password_resets SET used = TRUE WHERE id = $1', [record.id]);
-          res.status(400).json({ error: 'OTP has expired. Please request a new one.' });
+          await db.query(
+            'UPDATE password_resets SET used = TRUE WHERE id = $1',
+            [record.id]
+          );
+
+          res.status(400).json({
+            error: 'OTP has expired. Please request a new one.'
+          });
           return;
         }
 
-        // Mark OTP as used
-        await db.query('UPDATE password_resets SET used = TRUE WHERE id = $1', [record.id]);
+        await db.query(
+          'UPDATE password_resets SET used = TRUE WHERE id = $1',
+          [record.id]
+        );
 
-        res.json({ message: 'OTP verified successfully.' });
+        const resetToken = jwt.sign(
+          {
+            email,
+            type: 'password_reset'
+          },
+          JWT_SECRET,
+          { expiresIn: '10m' }
+        );
+
+        res.json({
+          message: 'OTP verified successfully.',
+          resetToken
+        });
+
       } catch (err) {
         console.error(err);
-        res.status(500).json({ error: 'Server error verifying OTP.' });
+        res.status(500).json({
+          error: 'Server error verifying OTP.'
+        });
       }
     })();
   },
 
+  // RESET PASSWORD
   resetPassword(req: Request, res: Response): void {
     (async () => {
       try {
-        const { email, password } = req.body;
-        if (!email || !password) {
-          res.status(400).json({ error: 'Email and new password are required.' });
+        const { email, password, resetToken } = req.body;
+
+        if (!email || !password || !resetToken) {
+          res.status(400).json({
+            error: 'Email, new password and reset token are required.'
+          });
           return;
         }
+
         if (password.length < 6) {
-          res.status(400).json({ error: 'Password must be at least 6 characters.' });
+          res.status(400).json({
+            error: 'Password must be at least 6 characters.'
+          });
+          return;
+        }
+
+        let decoded: any;
+
+        try {
+          decoded = jwt.verify(resetToken, JWT_SECRET);
+        } catch {
+          res.status(401).json({
+            error: 'Invalid or expired reset token.'
+          });
+          return;
+        }
+
+        if (
+          decoded.type !== 'password_reset' ||
+          decoded.email !== email
+        ) {
+          res.status(401).json({
+            error: 'Invalid password reset authorization.'
+          });
           return;
         }
 
         const user = await UserModel.findByEmail(email);
+
         if (!user) {
-          res.status(404).json({ error: 'No account found with this email.' });
+          res.status(404).json({
+            error: 'No account found with this email.'
+          });
           return;
         }
 
         await UserModel.updatePassword(email, password);
-        res.json({ message: 'Password reset successfully.' });
+
+        res.json({
+          message: 'Password reset successfully.'
+        });
+
       } catch (err) {
         console.error(err);
-        res.status(500).json({ error: 'Server error resetting password.' });
+        res.status(500).json({
+          error: 'Server error resetting password.'
+        });
       }
     })();
   },

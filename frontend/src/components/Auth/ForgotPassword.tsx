@@ -1,3 +1,4 @@
+
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useTheme } from '../../context/ThemeContext';
@@ -11,21 +12,32 @@ const ForgotPassword: React.FC = () => {
   const [otp, setOtp] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [resetToken, setResetToken] = useState('');
+
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
+
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [loading, setLoading] = useState(false);
+
   const { theme, toggleTheme } = useTheme();
   const navigate = useNavigate();
 
+  // Step 1: Send OTP
   const handleSendOtp = async (e: React.FormEvent) => {
     e.preventDefault();
+
     setError('');
+    setSuccess('');
     setLoading(true);
+
     try {
       await api.post('/auth/forgot-password', { email });
+
       setSuccess('OTP sent to your email. Check your inbox.');
+      setOtp('');
+      setResetToken('');
       setStep('otp');
     } catch (err: any) {
       setError(err.response?.data?.error || 'Failed to send OTP.');
@@ -34,43 +46,83 @@ const ForgotPassword: React.FC = () => {
     }
   };
 
+  // Step 2: Verify OTP and receive reset token
   const handleVerifyOtp = async (e: React.FormEvent) => {
     e.preventDefault();
+
     setError('');
     setSuccess('');
     setLoading(true);
+
     try {
-      await api.post('/auth/verify-otp', { email, otp });
+      const response = await api.post('/auth/verify-otp', {
+        email,
+        otp,
+      });
+
+      if (!response.data?.resetToken) {
+        throw new Error('Reset token was not received from the server.');
+      }
+
+      setResetToken(response.data.resetToken);
       setSuccess('OTP verified! Set your new password.');
       setStep('reset');
     } catch (err: any) {
-      setError(err.response?.data?.error || 'Invalid OTP.');
+      setError(
+        err.response?.data?.error ||
+        err.message ||
+        'Invalid OTP.'
+      );
     } finally {
       setLoading(false);
     }
   };
 
+  // Step 3: Reset password using verified reset token
   const handleResetPassword = async (e: React.FormEvent) => {
     e.preventDefault();
+
     setError('');
     setSuccess('');
+
+    if (!resetToken) {
+      setError('OTP verification is required. Please verify your OTP again.');
+      setStep('otp');
+      return;
+    }
 
     if (password !== confirmPassword) {
       setError('Passwords do not match.');
       return;
     }
+
     if (password.length < 6) {
       setError('Password must be at least 6 characters.');
       return;
     }
 
     setLoading(true);
+
     try {
-      await api.post('/auth/reset-password', { email, password });
+      await api.post('/auth/reset-password', {
+        email,
+        password,
+        resetToken,
+      });
+
       setSuccess('Password reset successfully! Redirecting to login...');
-      setTimeout(() => navigate('/login'), 2000);
+
+      setPassword('');
+      setConfirmPassword('');
+      setResetToken('');
+
+      setTimeout(() => {
+        navigate('/login');
+      }, 2000);
     } catch (err: any) {
-      setError(err.response?.data?.error || 'Failed to reset password.');
+      setError(
+        err.response?.data?.error || 'Failed to reset password.'
+      );
     } finally {
       setLoading(false);
     }
@@ -90,13 +142,33 @@ const ForgotPassword: React.FC = () => {
 
   return (
     <div className="auth-container">
-      <button onClick={toggleTheme} className="theme-toggle auth-theme-toggle" title={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`}>
+
+      {/* Theme Toggle */}
+      <button
+        onClick={toggleTheme}
+        className="theme-toggle auth-theme-toggle"
+        title={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`}
+      >
         {theme === 'light' ? (
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
             <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
           </svg>
         ) : (
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
             <circle cx="12" cy="12" r="5" />
             <line x1="12" y1="1" x2="12" y2="3" />
             <line x1="12" y1="21" x2="12" y2="23" />
@@ -109,20 +181,50 @@ const ForgotPassword: React.FC = () => {
           </svg>
         )}
       </button>
+
       <div className="auth-card">
+
         <h1 className="auth-logo">PLANIFY</h1>
+
         <p className="auth-subtitle">{stepTitles[step]}</p>
         <p className="auth-step-desc">{stepSubtitles[step]}</p>
 
-        {/* Step indicators */}
+        {/* Step Indicators */}
         <div className="otp-steps">
-          <div className={`otp-step ${step === 'email' ? 'active' : ''} ${step !== 'email' ? 'completed' : ''}`}>1</div>
-          <div className={`otp-step-line ${step !== 'email' ? 'completed' : ''}`} />
-          <div className={`otp-step ${step === 'otp' ? 'active' : ''} ${step === 'reset' ? 'completed' : ''}`}>2</div>
-          <div className={`otp-step-line ${step === 'reset' ? 'completed' : ''}`} />
-          <div className={`otp-step ${step === 'reset' ? 'active' : ''}`}>3</div>
+          <div
+            className={`otp-step ${
+              step === 'email' ? 'active' : ''
+            } ${step !== 'email' ? 'completed' : ''}`}
+          >
+            1
+          </div>
+
+          <div
+            className={`otp-step-line ${
+              step !== 'email' ? 'completed' : ''
+            }`}
+          />
+
+          <div
+            className={`otp-step ${
+              step === 'otp' ? 'active' : ''
+            } ${step === 'reset' ? 'completed' : ''}`}
+          >
+            2
+          </div>
+
+          <div
+            className={`otp-step-line ${
+              step === 'reset' ? 'completed' : ''
+            }`}
+          />
+
+          <div className={`otp-step ${step === 'reset' ? 'active' : ''}`}>
+            3
+          </div>
         </div>
 
+        {/* Error and Success Messages */}
         {error && <div className="error-message">{error}</div>}
         {success && <div className="success-message">{success}</div>}
 
@@ -131,6 +233,7 @@ const ForgotPassword: React.FC = () => {
           <form onSubmit={handleSendOtp}>
             <div className="form-group">
               <label htmlFor="email">Email Address</label>
+
               <input
                 id="email"
                 type="email"
@@ -140,7 +243,12 @@ const ForgotPassword: React.FC = () => {
                 required
               />
             </div>
-            <button type="submit" className="btn btn-primary btn-full" disabled={loading}>
+
+            <button
+              type="submit"
+              className="btn btn-primary btn-full"
+              disabled={loading}
+            >
               {loading ? 'Sending…' : 'Send OTP'}
             </button>
           </form>
@@ -151,12 +259,16 @@ const ForgotPassword: React.FC = () => {
           <form onSubmit={handleVerifyOtp}>
             <div className="form-group">
               <label htmlFor="otp">Enter 6-digit OTP</label>
+
               <input
                 id="otp"
                 type="text"
                 value={otp}
                 onChange={(e) => {
-                  const val = e.target.value.replace(/\D/g, '').slice(0, 6);
+                  const val = e.target.value
+                    .replace(/\D/g, '')
+                    .slice(0, 6);
+
                   setOtp(val);
                 }}
                 placeholder="000000"
@@ -165,16 +277,30 @@ const ForgotPassword: React.FC = () => {
                 required
               />
             </div>
-            <button type="submit" className="btn btn-primary btn-full" disabled={loading || otp.length !== 6}>
+
+            <button
+              type="submit"
+              className="btn btn-primary btn-full"
+              disabled={loading || otp.length !== 6}
+            >
               {loading ? 'Verifying…' : 'Verify OTP'}
             </button>
+
             <button
               type="button"
               className="btn btn-ghost btn-full"
               style={{ marginTop: '0.5rem' }}
-              onClick={() => { setError(''); setSuccess(''); handleSendOtp({ preventDefault: () => {} } as React.FormEvent); }}
+              disabled={loading}
+              onClick={async () => {
+                setError('');
+                setSuccess('');
+
+                await handleSendOtp({
+                  preventDefault: () => {},
+                } as React.FormEvent);
+              }}
             >
-              Resend OTP
+              {loading ? 'Sending…' : 'Resend OTP'}
             </button>
           </form>
         )}
@@ -184,6 +310,7 @@ const ForgotPassword: React.FC = () => {
           <form onSubmit={handleResetPassword}>
             <div className="form-group">
               <label htmlFor="newPassword">New Password</label>
+
               <div className="password-input-wrapper">
                 <input
                   id="newPassword"
@@ -194,19 +321,38 @@ const ForgotPassword: React.FC = () => {
                   required
                   minLength={6}
                 />
+
                 <button
                   type="button"
                   className="password-toggle"
                   onClick={() => setShowPassword(!showPassword)}
                 >
                   {showPassword ? (
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <svg
+                      width="20"
+                      height="20"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
                       <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
                       <circle cx="12" cy="12" r="3" />
                       <line x1="1" y1="1" x2="23" y2="23" />
                     </svg>
                   ) : (
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <svg
+                      width="20"
+                      height="20"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
                       <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
                       <circle cx="12" cy="12" r="3" />
                     </svg>
@@ -214,8 +360,10 @@ const ForgotPassword: React.FC = () => {
                 </button>
               </div>
             </div>
+
             <div className="form-group">
               <label htmlFor="confirmPassword">Confirm Password</label>
+
               <div className="password-input-wrapper">
                 <input
                   id="confirmPassword"
@@ -226,27 +374,51 @@ const ForgotPassword: React.FC = () => {
                   required
                   minLength={6}
                 />
+
                 <button
                   type="button"
                   className="password-toggle"
                   onClick={() => setShowConfirm(!showConfirm)}
                 >
                   {showConfirm ? (
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <svg
+                      width="20"
+                      height="20"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
                       <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
                       <circle cx="12" cy="12" r="3" />
                       <line x1="1" y1="1" x2="23" y2="23" />
                     </svg>
                   ) : (
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                    <svg
+                      width="20"
+                      height="20"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <path d="M1 12s4-8 11-8 11 8 11 8-11 8-11 8z" />
                       <circle cx="12" cy="12" r="3" />
                     </svg>
                   )}
                 </button>
               </div>
             </div>
-            <button type="submit" className="btn btn-primary btn-full" disabled={loading}>
+
+            <button
+              type="submit"
+              className="btn btn-primary btn-full"
+              disabled={loading}
+            >
               {loading ? 'Resetting…' : 'Reset Password'}
             </button>
           </form>
@@ -255,6 +427,7 @@ const ForgotPassword: React.FC = () => {
         <p className="auth-link">
           Remember your password? <Link to="/login">Sign in</Link>
         </p>
+
       </div>
     </div>
   );
